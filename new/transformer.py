@@ -69,6 +69,14 @@ class MultiHeadAttention(nn.Module):
         Q = self.split_heads(Q, batch_size=self.n_head)
         K = self.split_heads(K, batch_size=self.n_head)
         V = self.split_heads(V, batch_size=self.n_head)
+        # 如果使用KV Cache
+        if self.kv_cache is not None:
+            K_cache, V_cache = self.kv_cache
+            K = torch.cat([K_cache, K], dim=1)  # 拼接历史K
+            V = torch.cat([V_cache, V], dim=1)  # 拼接历史V
+        # 保存新的cache
+        new_cache = (K, V)
+
         attn_output, attention_weights = scaled_dot_product_attention(Q, K, V, mask)
         attn_output = self.combine_heads(attn_output, batch_size=self.n_head)
         output = self.O(attn_output)
@@ -159,6 +167,8 @@ class Decoder(nn.Module):
         x = self.norm2(x + cross_output)
         x = self.norm3(x + cross_atten)
         return x
+
+
 class TransformerDecoder(nn.Module):
     def __init__(self, d_model, n_head, dropout=0.1):
         super().__init__()
@@ -171,13 +181,13 @@ class TransformerDecoder(nn.Module):
         )
         self.dropout = nn.Dropout(dropout)
         self.d_model = d_model
+
     def forward(self, x, memory, tgt_mask, memory_mask):
         x = self.embedding(x) * math.sqrt(self.d_model)
-        x=self.pe(x)
-        x=self.dropout(x)
+        x = self.pe(x)
+        x = self.dropout(x)
         attention_weights = []
         for decoder in self.decoder:
             x, attention_weights = decoder(x, memory, tgt_mask, memory_mask)
             attention_weights.append(attention_weights)
         return x, attention_weights
-
