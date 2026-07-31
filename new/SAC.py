@@ -36,6 +36,18 @@ class Policy(nn.Module):
         log_prob = log_prob.sum(1, keepdim=True)
         return action, log_prob
 
+    def evaluate_actions(self, state):
+        # 修正：使用重参数化采样，与 sample 逻辑相同
+        mean, log_std = self.forward(state)
+        std = log_std.exp()
+        normal = torch.distributions.Normal(mean, std)
+        x_t = normal.rsample()
+        action = torch.tanh(x_t)
+        log_prob = normal.log_prob(x_t)
+        log_prob -= torch.log(1 - action.pow(2) + 1e-8)
+        log_prob = log_prob.sum(1, keepdim=True)
+        return action, log_prob
+
 
 class Buffer:
     def __init__(self):
@@ -134,8 +146,8 @@ class SAC(nn.Module):
         self.critic2_optimizer.step()
 
         # 更新 Actor
-        new_action, log_prob = self.actor.sample(state)
-        q1_new = self.critic1(state, new_action)  # 修正：使用 critic1，输入 state 和 new_action
+        new_action, log_prob = self.actor.evaluate_actions(state)
+        q1_new = self.critic1(state, new_action)   # 修正：使用 critic1，输入 state 和 new_action
         q2_new = self.critic2(state, new_action)
         q_new = torch.min(q1_new, q2_new)
 
