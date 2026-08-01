@@ -6,11 +6,20 @@ import torch.nn.functional as F
 class DiffusionConfig:
     def __init__(self, steps):
         self.steps = steps
-        self.betas = torch.liner(1e-4, 0.002, steps)
+        # 修正拼写 + 按原论文设置beta上限为0.02
+        self.betas = torch.linspace(1e-4, 0.02, steps)
         self.alphas = 1 - self.betas
-        self.mult_outs = torch.cumpord(self.alphas)
+        # 修正拼写 + 显式指定维度 + 规范命名
+        self.alpha_bars = torch.cumprod(self.alphas, dim=0)
+        
+        # 单步扩散的系数
         self.sqrt_alphas = torch.sqrt(self.alphas)
-        self.sqrt_1_sub_alphas = torch.sqrt(1 - self.sqrt_alphas)
+        # 修正公式：正确计算 sqrt(1 - alpha_t)
+        self.sqrt_1_minus_alphas = torch.sqrt(1 - self.alphas)
+        
+        # 【DDPM最常用的预计算项：从x0直接推xt的系数】
+        self.sqrt_alpha_bars = torch.sqrt(self.alpha_bars)
+        self.sqrt_1_minus_alpha_bars = torch.sqrt(1 - self.alpha_bars)
 
     def forward_diffussion(self, x_0, t):
         noise = torch.randn_like(x_0)
