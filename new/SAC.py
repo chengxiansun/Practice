@@ -150,8 +150,8 @@ class SAC(nn.Module):
         q1_new = self.critic1(state, new_action)   # 修正：使用 critic1，输入 state 和 new_action
         q2_new = self.critic2(state, new_action)
         q_new = torch.min(q1_new, q2_new)
-
-        policy_loss = (self.alpha * log_prob - q_new).mean()
+        #   鼓励探索
+        policy_loss = -(q_new-self.alpha * log_prob ).mean()
 
         self.actor_optimizer.zero_grad()
         policy_loss.backward()
